@@ -36,7 +36,7 @@ class FeatureFlagApiClient:
     """Retrieves evaluations and checks for changes from the feature flags service."""
 
     def __init__(self, configuration: OctopusFeatureConfiguration) -> None:
-        self._server_url = configuration._server_url.rstrip("/")
+        self._server_uri = configuration.server_uri
         self._headers = _build_headers(configuration)
 
         request_timeout = configuration.request_timeout.total_seconds()
@@ -63,24 +63,24 @@ class FeatureFlagApiClient:
             return True
 
         response = self._client.get(
-            self._server_url + CHECK_PATH,
+            self._server_uri + CHECK_PATH,
             headers=self._headers,
             timeout=self._timeout,
         )
 
         if not response.is_success:
             raise ContentHashCheckError(
-                f"Feature flag check from {self._server_url} had unsuccessful status {response.status_code}"
+                f"Feature flag check from {self._server_uri} had unsuccessful status {response.status_code}"
             )
 
         return (
-            _parse_check_content_hash(response.content, self._server_url)
+            _parse_check_content_hash(response.content, self._server_uri)
             != content_hash
         )
 
     def get_server_side_evaluations(self) -> EvaluationResponse | None:
         response = self._client.get(
-            self._server_url + EVALUATIONS_PATH,
+            self._server_uri + EVALUATIONS_PATH,
             headers=self._headers,
             timeout=self._timeout,
         )
@@ -88,14 +88,14 @@ class FeatureFlagApiClient:
         if response.status_code == httpx.codes.NOT_FOUND:
             _logger.warning(
                 "Failed to retrieve feature flags for the client identifier from %s",
-                self._server_url,
+                self._server_uri,
             )
             return None
 
         if not response.is_success:
             _logger.warning(
                 "Feature flag response from %s had unsuccessful status %d",
-                self._server_url,
+                self._server_uri,
                 response.status_code,
             )
             return None
@@ -104,14 +104,14 @@ class FeatureFlagApiClient:
         if raw_content_hash is None:
             _logger.warning(
                 "Feature flag response from %s did not contain expected ContentHash header",
-                self._server_url,
+                self._server_uri,
             )
             return None
 
         if not raw_content_hash:
             _logger.warning(
                 "Feature flag response from %s returned an empty ContentHash header",
-                self._server_url,
+                self._server_uri,
             )
             return None
 
@@ -120,7 +120,7 @@ class FeatureFlagApiClient:
         except binascii.Error:
             _logger.warning(
                 "Feature flag response from %s returned a ContentHash header that is not valid base64",
-                self._server_url,
+                self._server_uri,
             )
             return None
 
@@ -129,15 +129,15 @@ class FeatureFlagApiClient:
         except InvalidManifestError:
             _logger.warning(
                 "Feature flag response content from %s was not a list of flag evaluations",
-                self._server_url,
+                self._server_uri,
                 exc_info=True,
             )
             return None
 
 
-def _parse_check_content_hash(content: bytes, server_url: str) -> bytes:
+def _parse_check_content_hash(content: bytes, server_uri: str) -> bytes:
     invalid = ContentHashCheckError(
-        f"Feature flag check from {server_url} did not return a valid content hash"
+        f"Feature flag check from {server_uri} did not return a valid content hash"
     )
     try:
         body = json.loads(content)

@@ -710,13 +710,13 @@ def test_is_unaffected_by_later_configuration_changes() -> None:
     assert provider._configuration.client_identifier == "client-identifier"
 
 
-def test_keeps_a_server_url_set_by_a_test() -> None:
+def test_keeps_the_configured_server_uri() -> None:
     configuration = new_configuration()
-    configuration._server_url = "http://localhost:8080"
+    configuration.server_uri = "http://localhost:8080"
 
     provider = OctopusFeatureProvider(configuration)
 
-    assert provider._configuration._server_url == "http://localhost:8080"
+    assert provider._configuration.server_uri == "http://localhost:8080"
 
 
 def test_keeps_the_callers_http_client() -> None:
@@ -848,6 +848,54 @@ def test_rejects_a_release_version_override_that_is_not_a_string() -> None:
 
     with pytest.raises(TypeError, match="release_version_override"):
         OctopusFeatureProvider(configuration)
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "features.octopus.com",
+        "ftp://features.octopus.com",
+        "file:///features",
+        "https://",
+        "https:///features",
+        "https://features.octopus.com?space=Spaces-1",
+        "https://features.octopus.com#fragment",
+        "",
+        "   ",
+    ],
+)
+def test_rejects_an_invalid_server_uri(value: str) -> None:
+    configuration = new_configuration()
+    configuration.server_uri = value
+
+    with pytest.raises(ValueError, match="server_uri"):
+        OctopusFeatureProvider(configuration)
+
+
+def test_rejects_a_server_uri_that_is_not_a_string() -> None:
+    configuration = new_configuration()
+    configuration.server_uri = None  # type: ignore[assignment]
+
+    with pytest.raises(TypeError, match="server_uri"):
+        OctopusFeatureProvider(configuration)
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        (" https://features.example.com \n", "https://features.example.com"),
+        ("https://features.example.com/", "https://features.example.com"),
+        ("https://features.example.com///", "https://features.example.com"),
+        ("http://127.0.0.1:8080/features/", "http://127.0.0.1:8080/features"),
+    ],
+)
+def test_cleans_the_server_uri(value: str, expected: str) -> None:
+    configuration = new_configuration()
+    configuration.server_uri = value
+
+    provider = OctopusFeatureProvider(configuration)
+
+    assert provider._configuration.server_uri == expected
 
 
 def test_rejects_an_async_http_client() -> None:

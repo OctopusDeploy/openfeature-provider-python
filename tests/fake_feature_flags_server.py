@@ -123,11 +123,10 @@ def _handler_for(server: FakeFeatureFlagsServer) -> type[BaseHTTPRequestHandler]
 def configuration_for(
     server: FakeFeatureFlagsServer, **options: Any
 ) -> OctopusFeatureConfiguration:
-    configuration = OctopusFeatureConfiguration(
+    options.setdefault("server_uri", server.url)
+    return OctopusFeatureConfiguration(
         "client-identifier", ProductMetadata("test-product"), **options
     )
-    configuration._server_url = server.url
-    return configuration
 
 
 def run_fake_feature_flags_server() -> Iterator[FakeFeatureFlagsServer]:
