@@ -1,3 +1,4 @@
+import logging
 from dataclasses import KW_ONLY, dataclass, field
 from datetime import timedelta
 
@@ -36,6 +37,11 @@ class OctopusFeatureConfiguration:
             example to configure a proxy, TLS or instrumentation. `None` means
             the provider creates and owns its own client. The provider never
             closes a client supplied here.
+        logger: Used for everything the provider logs, for example to route
+            its records or to tell two providers apart in one application.
+            `None` means the provider logs under the
+            `octopus_openfeature_provider` logger, which is silent unless the
+            application configures logging.
     """
 
     client_identifier: str
@@ -45,6 +51,7 @@ class OctopusFeatureConfiguration:
     request_timeout: timedelta = timedelta(seconds=10)
     release_version_override: str | None = None
     http_client: httpx.Client | None = None
+    logger: logging.Logger | None = None
 
     # Only tests override this. Customers always use the default.
     _server_url: str = field(default=_DEFAULT_SERVER_URL, init=False, repr=False)

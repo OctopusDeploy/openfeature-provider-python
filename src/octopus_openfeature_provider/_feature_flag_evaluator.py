@@ -9,15 +9,19 @@ from openfeature.exception import FlagNotFoundError
 from openfeature.flag_evaluation import FlagResolutionDetails
 
 from octopus_openfeature_provider._evaluation_response import EvaluationResponse
+from octopus_openfeature_provider._logging import logger_or_module_logger
 from octopus_openfeature_provider._v4.server_side_evaluation import ServerSideEvaluation
-
-_logger = logging.getLogger(__name__)
 
 FLAG_NOT_FOUND_MESSAGE = "The slug provided did not match any of your Octopus Feature Flags. Please double check your slug and try again."
 
 
 class FeatureFlagEvaluator:
-    def __init__(self, evaluation_response: EvaluationResponse) -> None:
+    def __init__(
+        self,
+        evaluation_response: EvaluationResponse,
+        logger: logging.Logger | None = None,
+    ) -> None:
+        self._logger = logger_or_module_logger(logger, __name__)
         self._evaluation_response = evaluation_response
 
         # Keyed case-insensitively. setdefault keeps the first flag for a slug.
@@ -29,8 +33,8 @@ class FeatureFlagEvaluator:
         self._warned_slugs_lock = threading.Lock()
 
     @classmethod
-    def empty(cls) -> Self:
-        return cls(EvaluationResponse(evaluations=(), content_hash=b""))
+    def empty(cls, logger: logging.Logger | None = None) -> Self:
+        return cls(EvaluationResponse(evaluations=(), content_hash=b""), logger)
 
     @property
     def content_hash(self) -> bytes:
@@ -58,7 +62,7 @@ class FeatureFlagEvaluator:
             self._warned_slugs.add(key)
 
         # Logged outside the lock, so slow log handlers don't hold it.
-        _logger.warning(
+        self._logger.warning(
             "The slug %s did not match any of your Octopus Feature Flags. Please double check your slug and try again.",
             slug,
         )
