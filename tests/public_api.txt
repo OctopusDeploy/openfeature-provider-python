@@ -2,6 +2,7 @@
 class OctopusFeatureConfiguration:
     client_identifier: str
     product_metadata: octopus_openfeature_provider.ProductMetadata
+    server_uri: str = 'https://features.octopus.com'
     cache_duration: datetime.timedelta = datetime.timedelta(minutes=1)
     request_timeout: datetime.timedelta = datetime.timedelta(seconds=10)
     release_version_override: str | None = None
@@ -11,6 +12,7 @@ class OctopusFeatureConfiguration:
         client_identifier: str,
         product_metadata: octopus_openfeature_provider.ProductMetadata,
         *,
+        server_uri: str = 'https://features.octopus.com',
         cache_duration: datetime.timedelta = datetime.timedelta(minutes=1),
         request_timeout: datetime.timedelta = datetime.timedelta(seconds=10),
         release_version_override: str | None = None,

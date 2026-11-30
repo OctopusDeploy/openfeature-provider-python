@@ -47,15 +47,19 @@ def test_requests_the_v4_evaluations_endpoint(
     ]
 
 
-def test_tolerates_a_server_url_with_a_trailing_slash(
+def test_keeps_a_path_prefix_from_the_server_uri(
     feature_flags_server: FakeFeatureFlagsServer,
 ) -> None:
-    configuration = configuration_for(feature_flags_server)
-    configuration._server_url += "/"
+    # A service behind a reverse proxy can be mounted under a path.
+    configuration = configuration_for(
+        feature_flags_server, server_uri=feature_flags_server.url + "/features"
+    )
 
     FeatureFlagApiClient(configuration).get_server_side_evaluations()
 
-    assert len(feature_flags_server.requests_to(EVALUATIONS_PATH)) == 1
+    assert [request.path for request in feature_flags_server.requests] == [
+        "/features" + EVALUATIONS_PATH
+    ]
 
 
 def test_sends_the_client_identifier_as_a_bearer_token(
@@ -191,9 +195,10 @@ def test_returns_none_and_warns_for_an_unusable_response(
 def test_raises_when_the_server_cannot_be_reached(
     feature_flags_server: FakeFeatureFlagsServer,
 ) -> None:
-    configuration = configuration_for(feature_flags_server)
     # Nothing listens on port 1.
-    configuration._server_url = "http://127.0.0.1:1"
+    configuration = configuration_for(
+        feature_flags_server, server_uri="http://127.0.0.1:1"
+    )
 
     with pytest.raises(httpx.ConnectError):
         FeatureFlagApiClient(configuration).get_server_side_evaluations()
@@ -333,8 +338,9 @@ def test_check_raises_for_an_unusable_response(
 def test_check_raises_when_the_server_cannot_be_reached(
     feature_flags_server: FakeFeatureFlagsServer,
 ) -> None:
-    configuration = configuration_for(feature_flags_server)
-    configuration._server_url = "http://127.0.0.1:1"
+    configuration = configuration_for(
+        feature_flags_server, server_uri="http://127.0.0.1:1"
+    )
 
     with pytest.raises(httpx.ConnectError):
         FeatureFlagApiClient(configuration).have_features_changed(b"\x01")

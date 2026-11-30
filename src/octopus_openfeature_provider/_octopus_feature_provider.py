@@ -3,6 +3,7 @@ import re
 import threading
 from collections.abc import Mapping, Sequence
 from datetime import timedelta
+from urllib.parse import urlsplit
 
 import httpx
 from openfeature.evaluation_context import EvaluationContext
@@ -50,12 +51,14 @@ class OctopusFeatureProvider(AbstractProvider):
     Raises:
         ValueError: If the configuration's client identifier or release
             version override is empty or contains characters that aren't valid
-            in an HTTP header, or its `cache_duration` or `request_timeout`
-            isn't positive, or its `cache_duration` is longer than
-            `threading.TIMEOUT_MAX` seconds.
-        TypeError: If the configuration's client identifier or release version
-            override isn't a `str`, its `cache_duration` or `request_timeout`
-            isn't a `timedelta`, or its `http_client` isn't an `httpx.Client`.
+            in an HTTP header, or its `server_uri` is empty or isn't an `http`
+            or `https` URI with a host and without a query string or fragment,
+            or its `cache_duration` or `request_timeout` isn't positive, or its
+            `cache_duration` is longer than `threading.TIMEOUT_MAX` seconds.
+        TypeError: If the configuration's client identifier, release version
+            override or `server_uri` isn't a `str`, its `cache_duration` or
+            `request_timeout` isn't a `timedelta`, or its `http_client` isn't
+            an `httpx.Client`.
     """
 
     def __init__(self, configuration: OctopusFeatureConfiguration) -> None:
@@ -147,6 +150,7 @@ def _validate_and_clean(configuration: OctopusFeatureConfiguration) -> None:
         configuration.release_version_override = _clean_header_value(
             "release_version_override", configuration.release_version_override
         )
+    configuration.server_uri = _clean_server_uri("server_uri", configuration.server_uri)
     _validate_positive_duration("cache_duration", configuration.cache_duration)
     # The polling thread waits this long between checks, and a longer wait
     # raises OverflowError there, which would stop polling without a log.
@@ -179,6 +183,35 @@ def _clean_header_value(name: str, value: str) -> str:
             f"{name} must contain only printable ASCII characters, so it can be sent in an HTTP header."
         )
     return cleaned
+
+
+def _clean_server_uri(name: str, value: str) -> str:
+    # Callers without a type checker may pass None, for example from an unset
+    # environment variable.
+    if not isinstance(value, str):
+        raise TypeError(f"{name} must be a str, but was {type(value).__name__}.")
+    cleaned = value.strip()
+    if not cleaned:
+        raise ValueError(f"{name} must not be empty.")
+
+    try:
+        parts = urlsplit(cleaned)
+    except ValueError as error:
+        raise ValueError(f"{name} must be a URI, but was {cleaned!r}.") from error
+
+    if parts.scheme not in ("http", "https"):
+        raise ValueError(f"{name} must be an http or https URI, but was {cleaned!r}.")
+    if not parts.netloc:
+        raise ValueError(f"{name} must include a host, but was {cleaned!r}.")
+    # Request paths are appended to this, so anything after the path would end
+    # up in the middle of the URI.
+    if parts.query or parts.fragment:
+        raise ValueError(
+            f"{name} must not have a query string or a fragment, but was {cleaned!r}."
+        )
+
+    # Every request path starts with a slash, so a trailing one would double up.
+    return cleaned.rstrip("/")
 
 
 def _validate_positive_duration(name: str, value: timedelta) -> None:
