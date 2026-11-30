@@ -696,6 +696,78 @@ def test_non_boolean_evaluation_of_a_missing_flag_returns_the_default_with_flag_
     assert details.error_code == ErrorCode.FLAG_NOT_FOUND
 
 
+# Logging
+
+
+APPLICATION_LOGGER = "application.feature-flags"
+
+
+@pytest.fixture
+def application_logger() -> logging.Logger:
+    return logging.getLogger(APPLICATION_LOGGER)
+
+
+def records_on(
+    caplog: pytest.LogCaptureFixture, logger: logging.Logger
+) -> list[logging.LogRecord]:
+    return [record for record in caplog.records if record.name == logger.name]
+
+
+def test_a_supplied_logger_receives_request_failures(
+    feature_flags_server: FakeFeatureFlagsServer,
+    application_logger: logging.Logger,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    feature_flags_server.evaluations.status = 404
+
+    with caplog.at_level(logging.WARNING, logger=APPLICATION_LOGGER):
+        client_for(feature_flags_server, logger=application_logger)
+
+    assert records_on(caplog, application_logger)
+
+
+def test_a_supplied_logger_receives_fetch_failures(
+    feature_flags_server: FakeFeatureFlagsServer,
+    application_logger: logging.Logger,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    # Nothing listens on port 1, so the fetch raises and the cache logs it.
+    feature_flags_server.url = "http://127.0.0.1:1"
+
+    with caplog.at_level(logging.ERROR, logger=APPLICATION_LOGGER):
+        client_for(feature_flags_server, logger=application_logger)
+
+    assert records_on(caplog, application_logger)
+
+
+def test_a_supplied_logger_receives_unknown_slug_warnings(
+    feature_flags_server: FakeFeatureFlagsServer,
+    application_logger: logging.Logger,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    feature_flags_server.evaluations.body = MANIFEST
+    client = client_for(feature_flags_server, logger=application_logger)
+
+    with caplog.at_level(logging.WARNING, logger=APPLICATION_LOGGER):
+        client.get_boolean_value("no-such-feature", False)
+
+    [record] = records_on(caplog, application_logger)
+    assert "no-such-feature" in record.getMessage()
+
+
+def test_without_a_logger_records_stay_under_the_package_logger(
+    feature_flags_server: FakeFeatureFlagsServer,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    feature_flags_server.evaluations.status = 404
+
+    with caplog.at_level(logging.WARNING, logger=LOGGER):
+        client_for(feature_flags_server)
+
+    assert caplog.records
+    assert all(record.name.startswith(LOGGER + ".") for record in caplog.records)
+
+
 # Configuration
 
 
@@ -848,6 +920,24 @@ def test_rejects_a_release_version_override_that_is_not_a_string() -> None:
 
     with pytest.raises(TypeError, match="release_version_override"):
         OctopusFeatureProvider(configuration)
+
+
+def test_rejects_a_logger_that_is_not_a_logger() -> None:
+    configuration = new_configuration()
+    configuration.logger = "application.feature-flags"  # type: ignore[assignment]
+
+    with pytest.raises(TypeError, match="logger"):
+        OctopusFeatureProvider(configuration)
+
+
+def test_keeps_the_callers_logger() -> None:
+    logger = logging.getLogger("application.feature-flags")
+    configuration = new_configuration()
+    configuration.logger = logger
+
+    provider = OctopusFeatureProvider(configuration)
+
+    assert provider._configuration.logger is logger
 
 
 def test_rejects_an_async_http_client() -> None:
