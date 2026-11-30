@@ -4,6 +4,8 @@ import base64
 import binascii
 import json
 import logging
+import time
+from dataclasses import dataclass
 
 import httpx
 
@@ -32,6 +34,19 @@ class ContentHashCheckError(Exception):
     """The check endpoint didn't return a usable content hash."""
 
 
+@dataclass(frozen=True)
+class _ReadResponse:
+    """A response whose body was read within the request's time budget."""
+
+    status_code: int
+    headers: httpx.Headers
+    content: bytes
+
+    @property
+    def is_success(self) -> bool:
+        return httpx.codes.is_success(self.status_code)
+
+
 class FeatureFlagApiClient:
     """Retrieves evaluations and checks for changes from the feature flags service."""
 
@@ -40,6 +55,7 @@ class FeatureFlagApiClient:
         self._headers = _build_headers(configuration)
 
         request_timeout = configuration.request_timeout.total_seconds()
+        self._request_timeout_seconds = request_timeout
         supplied_client = configuration.http_client
         self._owns_client = supplied_client is None
         if supplied_client is None:
@@ -58,15 +74,49 @@ class FeatureFlagApiClient:
         if self._owns_client:
             self._client.close()
 
+    def _get(self, path: str) -> _ReadResponse:
+        """Send a GET and read the whole response within `request_timeout`.
+
+        The per-phase timeouts don't bound a request's total time, so a server
+        that trickles bytes just inside the read timeout could hold the polling
+        thread past the poll interval, and delay a shutdown waiting on it.
+
+        Raises:
+            httpx.ReadTimeout: If the whole request takes longer than
+                `request_timeout`.
+        """
+        url = self._server_url + path
+        deadline = time.monotonic() + self._request_timeout_seconds
+
+        def check_deadline(request: httpx.Request) -> None:
+            if time.monotonic() > deadline:
+                raise httpx.ReadTimeout(
+                    f"The request to {url} took longer than the request timeout of {self._request_timeout_seconds} seconds.",
+                    request=request,
+                )
+
+        with self._client.stream(
+            "GET", url, headers=self._headers, timeout=self._timeout
+        ) as response:
+            # The response headers are in, but the body hasn't been read yet.
+            check_deadline(response.request)
+
+            chunks: list[bytes] = []
+            for chunk in response.iter_bytes():
+                check_deadline(response.request)
+                chunks.append(chunk)
+
+            return _ReadResponse(
+                status_code=response.status_code,
+                headers=response.headers,
+                content=b"".join(chunks),
+            )
+
     def have_features_changed(self, content_hash: bytes) -> bool:
         if not content_hash:
             return True
 
-        response = self._client.get(
-            self._server_url + CHECK_PATH,
-            headers=self._headers,
-            timeout=self._timeout,
-        )
+        response = self._get(CHECK_PATH)
 
         if not response.is_success:
             raise ContentHashCheckError(
@@ -79,11 +129,7 @@ class FeatureFlagApiClient:
         )
 
     def get_server_side_evaluations(self) -> EvaluationResponse | None:
-        response = self._client.get(
-            self._server_url + EVALUATIONS_PATH,
-            headers=self._headers,
-            timeout=self._timeout,
-        )
+        response = self._get(EVALUATIONS_PATH)
 
         if response.status_code == httpx.codes.NOT_FOUND:
             _logger.warning(
@@ -179,7 +225,9 @@ def _shorter_timeout(
 ) -> httpx.Timeout:
     """Apply the shorter of the client's own timeout and the timeout from configuration.
 
-    httpx has no limit on a request's total time, only on each phase of it, so ``configuration_timeout`` bounds each phase.
+    httpx has no limit on a request's total time, only on each phase of it, so
+    ``configuration_timeout`` bounds each phase here, and ``_get`` bounds the
+    request as a whole.
     """
 
     def shorter(own: float | None) -> float:

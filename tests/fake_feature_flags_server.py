@@ -34,6 +34,10 @@ class FakeResponse:
     content_hash: str | None = DEFAULT_CONTENT_HASH
     # Seconds to wait before responding.
     delay: float = 0
+    # Seconds to wait between the bytes of the body. Zero sends it at once.
+    # A trickled body is slow overall while every single read is quick, which
+    # is what a per-phase timeout can't catch.
+    byte_delay: float = 0
 
 
 @dataclass(frozen=True)
@@ -111,7 +115,16 @@ def _handler_for(server: FakeFeatureFlagsServer) -> type[BaseHTTPRequestHandler]
             if response.content_hash is not None:
                 self.send_header("ContentHash", response.content_hash)
             self.end_headers()
-            self.wfile.write(body)
+
+            if not response.byte_delay:
+                self.wfile.write(body)
+                return
+
+            for index in range(len(body)):
+                if server._closed.wait(response.byte_delay):
+                    return
+                self.wfile.write(body[index : index + 1])
+                self.wfile.flush()
 
         def log_message(self, format: str, *args: object) -> None:  # noqa: A002
             # Keep test output quiet.

@@ -1,5 +1,6 @@
 import base64
 import logging
+import time
 from datetime import timedelta
 
 import httpx
@@ -217,6 +218,45 @@ def test_a_response_slower_than_the_request_timeout_times_out(
         client.get_server_side_evaluations()
 
 
+def test_a_trickled_response_slower_than_the_request_timeout_times_out(
+    feature_flags_server: FakeFeatureFlagsServer,
+) -> None:
+    # Every read is well inside the read timeout, but the body as a whole
+    # takes far longer than the request is allowed to.
+    feature_flags_server.evaluations.body = MANIFEST
+    feature_flags_server.evaluations.byte_delay = 0.02
+
+    client = FeatureFlagApiClient(
+        configuration_for(
+            feature_flags_server, request_timeout=timedelta(milliseconds=300)
+        )
+    )
+
+    started = time.monotonic()
+    with pytest.raises(httpx.TimeoutException):
+        client.get_server_side_evaluations()
+
+    # The whole body would take seconds, so finishing quickly is the point.
+    assert time.monotonic() - started < 1
+
+
+def test_the_total_budget_applies_to_a_supplied_client_with_a_longer_timeout(
+    feature_flags_server: FakeFeatureFlagsServer,
+) -> None:
+    feature_flags_server.evaluations.body = MANIFEST
+    feature_flags_server.evaluations.byte_delay = 0.02
+
+    with (
+        httpx.Client(timeout=60) as patient_client,
+        pytest.raises(httpx.TimeoutException),
+    ):
+        fetch(
+            feature_flags_server,
+            request_timeout=timedelta(milliseconds=300),
+            http_client=patient_client,
+        )
+
+
 def test_the_request_timeout_applies_to_a_supplied_client_without_its_own_timeout(
     feature_flags_server: FakeFeatureFlagsServer,
 ) -> None:
@@ -338,6 +378,24 @@ def test_check_raises_when_the_server_cannot_be_reached(
 
     with pytest.raises(httpx.ConnectError):
         FeatureFlagApiClient(configuration).have_features_changed(b"\x01")
+
+
+def test_check_on_a_trickled_response_times_out(
+    feature_flags_server: FakeFeatureFlagsServer,
+) -> None:
+    feature_flags_server.check.byte_delay = 0.05
+
+    client = FeatureFlagApiClient(
+        configuration_for(
+            feature_flags_server, request_timeout=timedelta(milliseconds=200)
+        )
+    )
+
+    started = time.monotonic()
+    with pytest.raises(httpx.TimeoutException):
+        client.have_features_changed(b"\x01")
+
+    assert time.monotonic() - started < 1
 
 
 # Closing

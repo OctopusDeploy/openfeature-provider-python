@@ -21,10 +21,10 @@ class OctopusFeatureConfiguration:
         product_metadata: Describes the product using the provider.
         cache_duration: How often the provider polls the feature flags service
             for new feature flag evaluations. Must be positive.
-        request_timeout: How long each phase of a request to the feature
-            flags service may take before it's abandoned: connecting, waiting
-            for a pooled connection, sending the request, and each read of
-            the response. It doesn't limit a request's total time. If
+        request_timeout: How long a request to the feature flags service
+            may take in total before it's abandoned. It bounds each phase of
+            the request too: connecting, waiting for a pooled connection,
+            sending the request, and each read of the response. If
             `http_client` has its own timeouts, the shorter limit applies to
             each phase. Keep it well under `cache_duration` so a stalled
             request can't hold up the next poll. Must be positive. Shutting the

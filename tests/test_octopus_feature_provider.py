@@ -696,6 +696,25 @@ def test_non_boolean_evaluation_of_a_missing_flag_returns_the_default_with_flag_
     assert details.error_code == ErrorCode.FLAG_NOT_FOUND
 
 
+def test_a_trickled_response_does_not_hold_up_initialization(
+    feature_flags_server: FakeFeatureFlagsServer,
+) -> None:
+    # The body would take seconds to arrive a byte at a time, but every read
+    # is quick, so only the budget for the request as a whole ends it.
+    feature_flags_server.evaluations.body = MANIFEST
+    feature_flags_server.evaluations.byte_delay = 0.02
+
+    started = time.monotonic()
+    client = client_for(
+        feature_flags_server, request_timeout=timedelta(milliseconds=300)
+    )
+
+    assert time.monotonic() - started < 2
+    assert client.get_provider_status() == ProviderStatus.READY
+    details = client.get_boolean_details("enabled-feature", False)
+    assert details.error_code == ErrorCode.PROVIDER_NOT_READY
+
+
 # Configuration
 
 
