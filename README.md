@@ -90,7 +90,7 @@ If a process is forked while the provider is polling for changes, the provider l
 | `client_identifier` | Yes | The client identifier from the Octopus variable `Octopus.FeatureFlags.ClientIdentifier`. |
 | `product_metadata` | Yes | A `ProductMetadata` with the name and, optionally, version of your application, sent to Octopus for telemetry. |
 | `cache_duration` | No | A `timedelta` for how often the provider checks for changed flags. Defaults to one minute. Must be positive. |
-| `request_timeout` | No | A `timedelta` for how long a request to Octopus may take in total before it's abandoned. Defaults to 10 seconds. Must be positive. |
+| `request_timeout` | No | A `timedelta` for how long each phase of a request to Octopus may take before it's abandoned. It doesn't limit a request's total time, so keep it well under `cache_duration`. Defaults to 10 seconds. Must be positive. |
 | `release_version_override` | No | Overrides the release version embedded in the client identifier. |
 | `http_client` | No | An `httpx.Client` (not an `httpx.AsyncClient`) for requests to Octopus, for example to configure a proxy, TLS or instrumentation. The provider never closes a client you supply. If the client has its own timeouts, the shorter of those and `request_timeout` applies. By default, the provider creates and manages its own client. |
 
