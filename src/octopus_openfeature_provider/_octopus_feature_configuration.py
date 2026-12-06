@@ -1,11 +1,9 @@
-from dataclasses import KW_ONLY, dataclass, field
+from dataclasses import KW_ONLY, dataclass
 from datetime import timedelta
 
 import httpx
 
 from octopus_openfeature_provider._product_metadata import ProductMetadata
-
-_DEFAULT_SERVER_URL = "https://features.octopus.com"
 
 
 @dataclass
@@ -19,6 +17,11 @@ class OctopusFeatureConfiguration:
         client_identifier: The value of the Octopus variable
             `Octopus.FeatureFlags.ClientIdentifier`.
         product_metadata: Describes the product using the provider.
+        server_uri: The feature flags service to call. Defaults to the Octopus
+            feature flags service, which is what applications use. Point it
+            somewhere else only to run against a non-production service. Must
+            be an `http` or `https` URI with a host, and no query string or
+            fragment. A trailing `/` is removed.
         cache_duration: How often the provider polls the feature flags service
             for new feature flag evaluations. Must be positive.
         request_timeout: How long each phase of a request to the feature
@@ -41,10 +44,8 @@ class OctopusFeatureConfiguration:
     client_identifier: str
     product_metadata: ProductMetadata
     _: KW_ONLY
+    server_uri: str = "https://features.octopus.com"
     cache_duration: timedelta = timedelta(minutes=1)
     request_timeout: timedelta = timedelta(seconds=10)
     release_version_override: str | None = None
     http_client: httpx.Client | None = None
-
-    # Only tests override this. Customers always use the default.
-    _server_url: str = field(default=_DEFAULT_SERVER_URL, init=False, repr=False)
