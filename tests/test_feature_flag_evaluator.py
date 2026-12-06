@@ -134,6 +134,19 @@ def test_each_missing_slug_is_warned_about(caplog: pytest.LogCaptureFixture) -> 
     assert len(warnings_in(caplog)) == 2
 
 
+def test_warns_through_a_supplied_logger(caplog: pytest.LogCaptureFixture) -> None:
+    logger = logging.getLogger("application.feature-flags")
+    evaluator = FeatureFlagEvaluator(parse_manifest(MANIFEST, b"\x01"), logger)
+
+    with (
+        caplog.at_level(logging.WARNING, logger=logger.name),
+        pytest.raises(FlagNotFoundError),
+    ):
+        evaluator.evaluate("no-such-feature", None)
+
+    assert [record.name for record in warnings_in(caplog)] == [logger.name]
+
+
 def test_a_new_evaluator_warns_again(caplog: pytest.LogCaptureFixture) -> None:
     with caplog.at_level(logging.WARNING, logger=LOGGER):
         for evaluator in [evaluator_for(MANIFEST), evaluator_for(MANIFEST)]:

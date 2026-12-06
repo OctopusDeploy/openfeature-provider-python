@@ -6,6 +6,7 @@ class OctopusFeatureConfiguration:
     request_timeout: datetime.timedelta = datetime.timedelta(seconds=10)
     release_version_override: str | None = None
     http_client: httpx.Client | None = None
+    logger: logging.Logger | None = None
     def __init__(
         self,
         client_identifier: str,
@@ -15,6 +16,7 @@ class OctopusFeatureConfiguration:
         request_timeout: datetime.timedelta = datetime.timedelta(seconds=10),
         release_version_override: str | None = None,
         http_client: httpx.Client | None = None,
+        logger: logging.Logger | None = None,
     ) -> None
 
 class OctopusFeatureProvider(openfeature.provider.AbstractProvider):

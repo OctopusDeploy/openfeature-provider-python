@@ -3,11 +3,11 @@
 import base64
 import binascii
 import json
-import logging
 
 import httpx
 
 from octopus_openfeature_provider._evaluation_response import EvaluationResponse
+from octopus_openfeature_provider._logging import logger_or_module_logger
 from octopus_openfeature_provider._octopus_feature_configuration import (
     OctopusFeatureConfiguration,
 )
@@ -16,8 +16,6 @@ from octopus_openfeature_provider._v4.parse_server_side_evaluation import (
     parse_manifest,
 )
 from octopus_openfeature_provider._version import __version__
-
-_logger = logging.getLogger(__name__)
 
 EVALUATIONS_PATH = "/api/feature-flags/evaluations/v4/"
 CHECK_PATH = "/api/feature-flags/check/v4/"
@@ -36,6 +34,7 @@ class FeatureFlagApiClient:
     """Retrieves evaluations and checks for changes from the feature flags service."""
 
     def __init__(self, configuration: OctopusFeatureConfiguration) -> None:
+        self._logger = logger_or_module_logger(configuration.logger, __name__)
         self._server_url = configuration._server_url.rstrip("/")
         self._headers = _build_headers(configuration)
 
@@ -86,14 +85,14 @@ class FeatureFlagApiClient:
         )
 
         if response.status_code == httpx.codes.NOT_FOUND:
-            _logger.warning(
+            self._logger.warning(
                 "Failed to retrieve feature flags for the client identifier from %s",
                 self._server_url,
             )
             return None
 
         if not response.is_success:
-            _logger.warning(
+            self._logger.warning(
                 "Feature flag response from %s had unsuccessful status %d",
                 self._server_url,
                 response.status_code,
@@ -102,14 +101,14 @@ class FeatureFlagApiClient:
 
         raw_content_hash = response.headers.get(CONTENT_HASH_HEADER)
         if raw_content_hash is None:
-            _logger.warning(
+            self._logger.warning(
                 "Feature flag response from %s did not contain expected ContentHash header",
                 self._server_url,
             )
             return None
 
         if not raw_content_hash:
-            _logger.warning(
+            self._logger.warning(
                 "Feature flag response from %s returned an empty ContentHash header",
                 self._server_url,
             )
@@ -118,7 +117,7 @@ class FeatureFlagApiClient:
         try:
             content_hash = base64.b64decode(raw_content_hash, validate=True)
         except binascii.Error:
-            _logger.warning(
+            self._logger.warning(
                 "Feature flag response from %s returned a ContentHash header that is not valid base64",
                 self._server_url,
             )
@@ -127,7 +126,7 @@ class FeatureFlagApiClient:
         try:
             return parse_manifest(response.content, content_hash)
         except InvalidManifestError:
-            _logger.warning(
+            self._logger.warning(
                 "Feature flag response content from %s was not a list of flag evaluations",
                 self._server_url,
                 exc_info=True,

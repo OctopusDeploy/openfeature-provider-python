@@ -93,12 +93,27 @@ If a process is forked while the provider is polling for changes, the provider l
 | `request_timeout` | No | A `timedelta` for how long each phase of a request to Octopus may take before it's abandoned. It doesn't limit a request's total time, so keep it well under `cache_duration`. Defaults to 10 seconds. Must be positive. |
 | `release_version_override` | No | Overrides the release version embedded in the client identifier. |
 | `http_client` | No | An `httpx.Client` (not an `httpx.AsyncClient`) for requests to Octopus, for example to configure a proxy, TLS or instrumentation. The provider never closes a client you supply. If the client has its own timeouts, the shorter of those and `request_timeout` applies. By default, the provider creates and manages its own client. |
+| `logger` | No | A `logging.Logger` for everything the provider logs, for example to route its records or to tell two providers apart in one application. By default the provider logs under the `octopus_openfeature_provider` logger. |
 
-The provider takes a copy of the configuration when it's created, so later changes to the configuration don't affect it. It removes leading and trailing whitespace, such as a newline from a file or mounted secret, from `client_identifier` and `release_version_override`. It raises `ValueError` or `TypeError` if either of those is empty, isn't a string, or contains characters other than printable ASCII, if `cache_duration` or `request_timeout` isn't a positive `timedelta`, or if `http_client` isn't an `httpx.Client`. `ProductMetadata` removes characters that aren't valid in an HTTP header token, and raises `ValueError` if the name, or a version you supply, has none left.
+The provider takes a copy of the configuration when it's created, so later changes to the configuration don't affect it. It removes leading and trailing whitespace, such as a newline from a file or mounted secret, from `client_identifier` and `release_version_override`. It raises `ValueError` or `TypeError` if either of those is empty, isn't a string, or contains characters other than printable ASCII, if `cache_duration` or `request_timeout` isn't a positive `timedelta`, if `http_client` isn't an `httpx.Client`, or if `logger` isn't a `logging.Logger`. `ProductMetadata` removes characters that aren't valid in an HTTP header token, and raises `ValueError` if the name, or a version you supply, has none left.
 
 ### Logging
 
-The provider logs through the standard `logging` module, under the `octopus_openfeature_provider` logger. It's silent unless your application configures logging.
+The provider logs through the standard `logging` module. By default it logs under the `octopus_openfeature_provider` logger, and it's silent unless your application configures logging.
+
+To send its records somewhere of your own, for example to tell two providers apart in one application, pass a logger:
+
+```python
+import logging
+
+provider = OctopusFeatureProvider(
+    OctopusFeatureConfiguration(
+        client_identifier="YourClientIdentifier",
+        product_metadata=ProductMetadata("YourProductName", "1.0.0"),
+        logger=logging.getLogger("yourapp.feature_flags"),
+    )
+)
+```
 
 ## About Octopus Deploy
 

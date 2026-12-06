@@ -1,4 +1,5 @@
 import copy
+import logging
 import re
 import threading
 from collections.abc import Mapping, Sequence
@@ -55,7 +56,8 @@ class OctopusFeatureProvider(AbstractProvider):
             `threading.TIMEOUT_MAX` seconds.
         TypeError: If the configuration's client identifier or release version
             override isn't a `str`, its `cache_duration` or `request_timeout`
-            isn't a `timedelta`, or its `http_client` isn't an `httpx.Client`.
+            isn't a `timedelta`, its `http_client` isn't an `httpx.Client`, or
+            its `logger` isn't a `logging.Logger`.
     """
 
     def __init__(self, configuration: OctopusFeatureConfiguration) -> None:
@@ -67,6 +69,7 @@ class OctopusFeatureProvider(AbstractProvider):
         self._evaluator_cache = FeatureFlagEvaluatorCache(
             FeatureFlagApiClient(self._configuration),
             self._configuration.cache_duration,
+            self._configuration.logger,
         )
 
     def initialize(self, evaluation_context: EvaluationContext) -> None:
@@ -161,6 +164,11 @@ def _validate_and_clean(configuration: OctopusFeatureConfiguration) -> None:
     if http_client is not None and not isinstance(http_client, httpx.Client):
         raise TypeError(
             f"http_client must be an httpx.Client, but was {type(http_client).__name__}."
+        )
+    logger = configuration.logger
+    if logger is not None and not isinstance(logger, logging.Logger):
+        raise TypeError(
+            f"logger must be a logging.Logger, but was {type(logger).__name__}."
         )
 
 
